@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Аз-Юка</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; overflow-x: hidden; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useCallback, useMemo } = React;
+
+    // Telegram Web App integration
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    // Persistent storage helper (uses localStorage for Telegram)
+    const storage = {
+      get(key) {
+        try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+      },
+      set(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+      }
+    };
+
+
+
+// ============================================================
+// QUESTION BANK — All relationship-themed!
+// ============================================================
+// Each question: { id, topic, prompt (Japanese hint), sentence (with blank), 
+//   options[], correct (index), explanation, sweetNote? }
+// Topics: "cases", "verbs", "gender", "phrases"
+
+const QUESTIONS = [
+  // ———————— CASES (Падежи) ————————
+  {
+    id: "case01", topic: "cases", topicLabel: "Падежи",
+    prompt: "「君のこと考えてる」",
+    instruction: "Pick the correct form:",
+    sentence: "Я думаю о ___.",
+    hint: "I'm thinking about you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 1,
+    explanation: "The preposition «о» (about) requires предложный падеж. «Ты» in предложный падеж → тебе.",
+  },
+  {
+    id: "case02", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたが恋しい」",
+    instruction: "Pick the correct form:",
+    sentence: "Я скучаю по ___.",
+    hint: "I miss you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 1,
+    explanation: "The verb «скучать по» (to miss) takes дательный падеж. «Ты» в дательном падеже → тебе.",
+  },
+  {
+    id: "case03", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたなしでは生きられない」",
+    instruction: "Pick the correct form:",
+    sentence: "Я не могу жить без ___.",
+    hint: "I can't live without you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 0,
+    explanation: "The preposition «без» (without) requires родительный падеж. «Ты» в родительном падеже → тебя.",
+  },
+  {
+    id: "case04", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたに花をあげたい」",
+    instruction: "Pick the correct form:",
+    sentence: "Я хочу подарить ___ цветы.",
+    hint: "I want to give you flowers",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 1,
+    explanation: "«Подарить» (to give as a gift) asks: give to whom? (кому?) — that's дательный падеж. «Ты» в дательном падеже → тебе.",
+  },
+  {
+    id: "case05", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたを愛している」",
+    instruction: "Pick the correct form:",
+    sentence: "Я люблю ___.",
+    hint: "I love you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 0,
+    explanation: "«Любить» (to love) asks: love whom? (кого?) — that's винительный падеж. «Ты» в винительном падеже → тебя.",
+  },
+  {
+    id: "case06", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたと一緒にいたい」",
+    instruction: "Pick the correct form:",
+    sentence: "Я хочу быть с ___.",
+    hint: "I want to be with you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 2,
+    explanation: "The preposition «с» (with) requires творительный падеж. «Ты» в творительном падеже → тобой.",
+  },
+  {
+    id: "case07", topic: "cases", topicLabel: "Падежи",
+    prompt: "「日本に行きたい」",
+    instruction: "Pick the correct form:",
+    sentence: "Я хочу поехать в ___.",
+    hint: "I want to go to Japan",
+    options: ["Япония", "Японию", "Японии", "Японией"],
+    correct: 1,
+    explanation: "«В» + direction (where to? / куда?) uses винительный падеж. «Япония» is feminine, so в винительном падеже → Японию.",
+  },
+  {
+    id: "case08", topic: "cases", topicLabel: "Падежи",
+    prompt: "「お父さんに手紙を書いた」",
+    instruction: "Pick the correct form:",
+    sentence: "Я написал письмо ___.",
+    hint: "I wrote a letter to my girlfriend",
+    options: ["папа", "папу", "папе", "папой"],
+    correct: 2,
+    explanation: "«Написать» (to write) asks: write to whom? (кому?) — дательный падеж. «Папе» (dad) в дательном падеже → папе.",
+  },
+  {
+    id: "case09", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたの笑顔が好き」",
+    instruction: "Pick the correct form:",
+    sentence: "Мне нравится ___ улыбка.",
+    hint: "I like your smile",
+    options: ["твой", "твоя", "твоё", "твои"],
+    correct: 1,
+    explanation: "«Улыбка» (smile) is feminine (женский род), so the possessive «your» must match → твоя.",
+  },
+  {
+    id: "case10", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたのことを夢見る」",
+    instruction: "Pick the correct form:",
+    sentence: "Я мечтаю о нашем ___.",
+    hint: "I dream about our future",
+    options: ["будущее", "будущего", "будущем", "будущему"],
+    correct: 2,
+    explanation: "«О» (about) requires предложный падеж. «Будущее» (future, neuter) в предложном падеже → будущем.",
+  },
+
+  // ———————— VERB CONJUGATION (Спряжение) ————————
+  {
+    id: "verb01", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「毎日あなたのことを思う」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Я ___ о тебе каждый день.",
+    hint: "I think about you every day",
+    options: ["думаю", "думаешь", "думает", "думать"],
+    correct: 0,
+    explanation: "The subject is «Я» (I), so the verb needs the 1st person singular form. Думать → я думаю.",
+  },
+  {
+    id: "verb02", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「あなたは上手にロシア語を話す」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Ты хорошо ___ по-русски.",
+    hint: "You speak Russian well",
+    options: ["говорю", "говоришь", "говорит", "говорить"],
+    correct: 1,
+    explanation: "The subject is «Ты» (you), so we need the 2nd person singular form. Говорить → ты говоришь.",
+  },
+  {
+    id: "verb03", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「私たちはいつか会える」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Мы скоро ___.",
+    hint: "We will meet soon",
+    options: ["встречусь", "встретимся", "встретишься", "встретиться"],
+    correct: 1,
+    explanation: "The subject is «Мы» (we), future tense. Встретиться → мы встретимся (1st person plural, future).",
+  },
+  {
+    id: "verb04", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「彼女は毎朝メッセージを送る」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Она ___ сообщения каждое утро.",
+    hint: "She writes messages every morning",
+    options: ["пишу", "пишешь", "пишет", "пишут"],
+    correct: 2,
+    explanation: "The subject is «Она» (she) — 3rd person singular. Писать → она пишет.",
+  },
+  {
+    id: "verb05", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「一緒に料理を作ろう」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Давай ___ вместе!",
+    hint: "Let's cook together!",
+    options: ["готовить", "готовлю", "готовим", "готовишь"],
+    correct: 0,
+    explanation: "«Давай» (let's) is followed by the infinitive form of the verb. The infinitive of 'to cook' is готовить.",
+  },
+  {
+    id: "verb06", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「昨日あなたの写真を見た」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Я вчера ___ твои фотографии.",
+    hint: "I looked at your photos yesterday",
+    options: ["смотрю", "смотрел", "смотришь", "смотреть"],
+    correct: 1,
+    explanation: "«Вчера» (yesterday) means past tense. For a male speaker: смотреть → смотрел (masculine past).",
+  },
+  {
+    id: "verb07", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「ロシア語を勉強する」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Ты ___ русский язык.",
+    hint: "You study Russian",
+    options: ["учу", "учишь", "учит", "учить"],
+    correct: 1,
+    explanation: "The subject is «Ты» (you) — 2nd person singular, present tense. Учить → ты учишь.",
+  },
+  {
+    id: "verb08", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「彼女のことが好きになった」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Я ___ пройти экзамен.",
+    hint: "I managed to pass the exam",
+    options: ["смог", "смогла", "смогли", "смочь"],
+    correct: 1,
+    explanation: "Past tense of «смочь» (to manage to). The speaker is female, so: я смогла. Male would be смог, plural would be смогли.",
+  },
+
+  // ———————— GENDER / AGREEMENT (Род) ————————
+  {
+    id: "gen01", topic: "gender", topicLabel: "Род",
+    prompt: "「あなたは美しい」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Ты очень ___.",
+    hint: "You are very beautiful (to a girl)",
+    options: ["красивый", "красивая", "красивое", "красивые"],
+    correct: 1,
+    explanation: "Speaking to a girl → feminine (женский род). Красивый (masc.) → красивая (fem.).",
+  },
+  {
+    id: "gen02", topic: "gender", topicLabel: "Род",
+    prompt: "「あなたの声は優しい」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Твой голос очень ___.",
+    hint: "Your voice is very gentle",
+    options: ["нежный", "нежная", "нежное", "нежные"],
+    correct: 0,
+    explanation: "«Голос» (voice) is masculine (мужской род), so the adjective must be masculine too → нежный.",
+  },
+  {
+    id: "gen03", topic: "gender", topicLabel: "Род",
+    prompt: "「今日はいい天気だ」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Сегодня ___ погода.",
+    hint: "The weather is nice today",
+    options: ["хороший", "хорошая", "хорошее", "хорошие"],
+    correct: 1,
+    explanation: "«Погода» (weather) is feminine (женский род). The adjective must agree → хорошая.",
+  },
+  {
+    id: "gen04", topic: "gender", topicLabel: "Род",
+    prompt: "「温かいお茶」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Я приготовил тебе ___ чай.",
+    hint: "I made you warm tea",
+    options: ["тёплый", "тёплая", "тёплое", "тёплые"],
+    correct: 0,
+    explanation: "«Чай» (tea) is masculine (мужской род). The adjective must match → тёплый.",
+  },
+  {
+    id: "gen05", topic: "gender", topicLabel: "Род",
+    prompt: "「私の心はあなたのもの」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Моё сердце — ___.",
+    hint: "My heart is yours",
+    options: ["твой", "твоя", "твоё", "твои"],
+    correct: 2,
+    explanation: "«Сердце» (heart) is neuter (средний род). The possessive 'yours' must be neuter too → твоё.",
+  },
+  {
+    id: "gen06", topic: "gender", topicLabel: "Род",
+    prompt: "「お気に入りの歌」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Это моя ___ песня.",
+    hint: "This is my favorite song",
+    options: ["любимый", "любимая", "любимое", "любимые"],
+    correct: 1,
+    explanation: "«Песня» (song) is feminine (женский род). The adjective must agree → любимая.",
+  },
+  {
+    id: "gen07", topic: "gender", topicLabel: "Род",
+    prompt: "「大きな夢」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "У меня ___ мечта.",
+    hint: "I have a big dream",
+    options: ["большой", "большая", "большое", "большие"],
+    correct: 1,
+    explanation: "«Мечта» (dream) is feminine (женский род). The adjective agrees → большая.",
+  },
+
+  // ———————— PHRASES (Фразы) — Fill in the blank! ————————
+  {
+    id: "phr01", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「あなたに会えてよかった」",
+    instruction: "Fill in the missing word:",
+    sentence: "Я ___, что встретил тебя.",
+    hint: "I'm glad that I met you",
+    options: ["рад", "рада", "радый", "радо"],
+    correct: 0,
+    explanation: "The speaker is male, so we use the short masculine form of «рад» (glad). A female speaker would say «рада».",
+  },
+  {
+    id: "phr02", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「一緒にいると安心する」",
+    instruction: "Fill in the missing word:",
+    sentence: "С тобой мне ___ спокойно.",
+    hint: "I feel calm when I'm with you",
+    options: ["очень", "много", "сильно", "большой"],
+    correct: 0,
+    explanation: "«Очень» (very) is the natural intensifier here. «Много» means 'a lot' (for quantity), «сильно» means 'strongly' (too intense here). «Большой» is about physical size!",
+  },
+  {
+    id: "phr03", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「元気？」",
+    instruction: "Fill in the missing word:",
+    sentence: "Как ___?",
+    hint: "How are you? (How are things?)",
+    options: ["дело", "дела", "делом", "деле"],
+    correct: 1,
+    explanation: "«Как дела?» is a fixed expression. «Дела» is the множественное число, именительный падеж of «дело» (thing/matter). It literally means 'How are things?'",
+  },
+  {
+    id: "phr04", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「ありがとう、あなたのおかげで」",
+    instruction: "Fill in the missing word:",
+    sentence: "Спасибо ___ за всё.",
+    hint: "Thank you for everything",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 1,
+    explanation: "«Спасибо» (thank you) is followed by дательный падеж — спасибо кому? → тебе.",
+  },
+  {
+    id: "phr05", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「これがとても好き」",
+    instruction: "Fill in the missing word:",
+    sentence: "Мне это очень ___!",
+    hint: "I like this a lot!",
+    options: ["нравится", "нравлюсь", "нравятся", "нравишься"],
+    correct: 0,
+    explanation: "«Нравиться» (to be liked) — the thing you like is the subject. «Это» (this) is singular, so → нравится. The person who likes uses дательный падеж: мне.",
+  },
+  {
+    id: "phr06", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「今日何してた？」",
+    instruction: "Fill in the missing word:",
+    sentence: "Что ты сегодня ___?",
+    hint: "What did you do today?",
+    options: ["делала", "делаешь", "делать", "делай"],
+    correct: 0,
+    explanation: "Asking about today (past). Speaking to a girl → feminine past tense. Делать → делала (fem. past).",
+  },
+  {
+    id: "phr07", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「会いたい！」",
+    instruction: "Fill in the missing word:",
+    sentence: "Хочу тебя ___!",
+    hint: "I want to see you!",
+    options: ["увидеть", "увижу", "видишь", "видеть"],
+    correct: 0,
+    explanation: "After «хочу» (I want) we need the infinitive. «Увидеть» means 'to see' (perfective — one specific time), while «видеть» is imperfective. Here we mean a specific meeting → увидеть.",
+  },
+
+  // ———————— PERSONAL — Moisey & Yuka ————————
+  {
+    id: "per01", topic: "cases", topicLabel: "Падежи",
+    prompt: "「モイセイはユカを愛している」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей любит ___.",
+    hint: "Moisey loves Yuka",
+    options: ["Юка", "Юке", "Юку", "Юкой"],
+    correct: 2,
+    explanation: "«Любить» (to love) asks: love whom? (кого?) — винительный падеж. «Юка» is feminine, в винительном падеже → Юку.",
+  },
+  {
+    id: "per02", topic: "cases", topicLabel: "Падежи",
+    prompt: "「モイセイはユカが恋しい」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей скучает по ___.",
+    hint: "Moisey misses Yuka",
+    options: ["Юка", "Юке", "Юки", "Юкой"],
+    correct: 1,
+    explanation: "«Скучать по» (to miss) takes дательный падеж (кому?). «Юка» is feminine, в дательном падеже → Юке.",
+  },
+  {
+    id: "per03", topic: "gender", topicLabel: "Род",
+    prompt: "「ユカの目はきれい」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "У Юки ___ глаза.",
+    hint: "Yuka has beautiful eyes",
+    options: ["красивый", "красивая", "красивое", "красивые"],
+    correct: 3,
+    explanation: "«Глаза» (eyes) is plural, so the adjective must be plural too → красивые.",
+  },
+  {
+    id: "per04", topic: "cases", topicLabel: "Падежи",
+    prompt: "「ユカなしでは生きられない」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей не может жить без ___.",
+    hint: "Moisey can't live without Yuka",
+    options: ["Юка", "Юке", "Юки", "Юкой"],
+    correct: 2,
+    explanation: "«Без» (without) requires родительный падеж (кого?). «Юка» в родительном падеже → Юки.",
+  },
+  {
+    id: "per05", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「ユカはロシア語を勉強している」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Юка ___ русский язык.",
+    hint: "Yuka studies Russian",
+    options: ["учу", "учишь", "учит", "учить"],
+    correct: 2,
+    explanation: "«Юка» is 3rd person singular (she). Учить → она учит.",
+  },
+  {
+    id: "per06", topic: "cases", topicLabel: "Падежи",
+    prompt: "「モイセイはユカの足が好き」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисею нравятся ___ ноги.",
+    hint: "Moisey likes Yuka's feet",
+    options: ["Юкины", "Юкиных", "Юкиным", "Юкиной"],
+    correct: 0,
+    explanation: "«Ноги» (feet) is множественное число, именительный падеж — the subject of «нравятся». The possessive adjective must match: множественное число, именительный падеж → Юкины.",
+  },
+  {
+    id: "per07", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「モイセイはいつも言う...」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Моисей всегда ___: «Хочу съесть твои бёдра!»",
+    hint: "Moisey always says: 'I want to eat your thighs!'",
+    options: ["говорю", "говоришь", "говорит", "говорят"],
+    correct: 2,
+    explanation: "«Моисей» is 3rd person singular (he). Говорить → он говорит.",
+  },
+  {
+    id: "per08", topic: "gender", topicLabel: "Род",
+    prompt: "「ユカの笑顔はかわいい」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "У Юки очень ___ улыбка.",
+    hint: "Yuka has a very cute smile",
+    options: ["милый", "милая", "милое", "милые"],
+    correct: 1,
+    explanation: "«Улыбка» (smile) is feminine (женский род). The adjective must agree → милая.",
+  },
+  {
+    id: "per09", topic: "cases", topicLabel: "Падежи",
+    prompt: "「モイセイはユカと一緒にいたい」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей хочет быть с ___.",
+    hint: "Moisey wants to be with Yuka",
+    options: ["Юка", "Юке", "Юки", "Юкой"],
+    correct: 3,
+    explanation: "«С» (with) requires творительный падеж (с кем?). «Юка» в творительном падеже → Юкой.",
+  },
+  {
+    id: "per10", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「ユカの目は海みたい」",
+    instruction: "Fill in the missing word:",
+    sentence: "У Юки глаза как ___.",
+    hint: "Yuka's eyes are like the sea",
+    options: ["море", "моря", "морю", "морем"],
+    correct: 0,
+    explanation: "After «как» (like) in a comparison, the noun stays in именительный падеж (no change). «Море» (sea, neuter) → море.",
+  },
+  {
+    id: "per11", topic: "gender", topicLabel: "Род",
+    prompt: "「ユカの太ももは最高」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "У Юки ___ бёдра.",
+    hint: "Yuka has gorgeous thighs",
+    options: ["шикарный", "шикарная", "шикарное", "шикарные"],
+    correct: 3,
+    explanation: "«Бёдра» (thighs) is plural, so the adjective must be plural → шикарные.",
+  },
+  {
+    id: "per12", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「ユカは毎日ロシア語を練習する」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Юка каждый день ___ русский.",
+    hint: "Yuka practices Russian every day",
+    options: ["практикую", "практикуешь", "практикует", "практиковать"],
+    correct: 2,
+    explanation: "«Юка» is 3rd person singular (she). Практиковать → она практикует.",
+  },
+  {
+    id: "per13", topic: "cases", topicLabel: "Падежи",
+    prompt: "「モイセイはユカのことを考えている」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей думает о ___.",
+    hint: "Moisey is thinking about Yuka",
+    options: ["Юка", "Юке", "Юки", "Юкой"],
+    correct: 1,
+    explanation: "«О» (about) requires предложный падеж (о ком?). «Юка» в предложном падеже → Юке.",
+  },
+  {
+    id: "per14", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「ユカ、大好きだよ」",
+    instruction: "Fill in the missing word:",
+    sentence: "Юка, я тебя очень ___!",
+    hint: "Yuka, I love you very much!",
+    options: ["люблю", "любишь", "любит", "любить"],
+    correct: 0,
+    explanation: "The subject is «Я» (I) — 1st person singular. Любить → я люблю.",
+  },
+
+  // ———————— MORE CASES ————————
+  {
+    id: "case11", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたのことを待ってる」",
+    instruction: "Pick the correct form:",
+    sentence: "Я жду ___.",
+    hint: "I'm waiting for you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 0,
+    explanation: "«Ждать» (to wait for) asks: wait for whom? (кого?) — винительный падеж. «Ты» в винительном падеже → тебя.",
+  },
+  {
+    id: "case12", topic: "cases", topicLabel: "Падежи",
+    prompt: "「あなたのことが誇りだ」",
+    instruction: "Pick the correct form:",
+    sentence: "Я горжусь ___.",
+    hint: "I'm proud of you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 2,
+    explanation: "«Гордиться» (to be proud of) asks: proud of whom? (кем?) — творительный падеж. «Ты» в творительном падеже → тобой.",
+  },
+  {
+    id: "case13", topic: "cases", topicLabel: "Падежи",
+    prompt: "「プレゼントを買った」",
+    instruction: "Pick the correct form:",
+    sentence: "Я купил подарок для ___.",
+    hint: "I bought a gift for you",
+    options: ["тебя", "тебе", "тобой", "ты"],
+    correct: 0,
+    explanation: "«Для» (for) requires родительный падеж (кого?). «Ты» в родительном падеже → тебя.",
+  },
+  {
+    id: "case14", topic: "cases", topicLabel: "Падежи",
+    prompt: "「イタリアに住んでいる」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей живёт в ___.",
+    hint: "Moisey lives in Italy",
+    options: ["Италия", "Италию", "Италии", "Италией"],
+    correct: 2,
+    explanation: "«В» + location (where? / где?) uses предложный падеж. «Италия» в предложном падеже → Италии.",
+  },
+  {
+    id: "case15", topic: "cases", topicLabel: "Падежи",
+    prompt: "「ユカのことを心配してる」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей волнуется за ___.",
+    hint: "Moisey worries about Yuka",
+    options: ["Юка", "Юке", "Юку", "Юкой"],
+    correct: 2,
+    explanation: "«Волноваться за» (to worry about) requires винительный падеж (за кого?). «Юка» в винительном падеже → Юку.",
+  },
+  {
+    id: "case16", topic: "cases", topicLabel: "Падежи",
+    prompt: "「ユカに電話する」",
+    instruction: "Pick the correct form:",
+    sentence: "Моисей звонит ___.",
+    hint: "Moisey is calling Yuka",
+    options: ["Юка", "Юке", "Юку", "Юкой"],
+    correct: 1,
+    explanation: "«Звонить» (to call) asks: call whom? (кому?) — дательный падеж. «Юка» в дательном падеже → Юке.",
+  },
+  {
+    id: "per15", topic: "cases", topicLabel: "Падежи",
+    prompt: "「ユカのそばにいたい」",
+    instruction: "Pick the correct form:",
+    sentence: "Я хочу быть рядом с ___.",
+    hint: "I want to be next to Yuka",
+    options: ["Юка", "Юке", "Юки", "Юкой"],
+    correct: 3,
+    explanation: "«Рядом с» (next to) requires творительный падеж (с кем?). «Юка» в творительном падеже → Юкой.",
+  },
+
+  // ———————— MORE VERBS ————————
+  {
+    id: "verb09", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「毎日メッセージを送り合う」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Мы ___ каждый день.",
+    hint: "We text each other every day",
+    options: ["переписываюсь", "переписываешься", "переписываемся", "переписываться"],
+    correct: 2,
+    explanation: "The subject is «Мы» (we) — 1st person plural. Переписываться → мы переписываемся.",
+  },
+  {
+    id: "verb10", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「昨日彼女に手紙を書いた」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Я вчера ___ ей сообщение.",
+    hint: "I wrote her a message yesterday",
+    options: ["пишу", "написал", "напишу", "писать"],
+    correct: 1,
+    explanation: "«Вчера» (yesterday) = past tense. Male speaker → написал (perfective past, masculine).",
+  },
+  {
+    id: "verb11", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「明日電話するね」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Я завтра тебе ___.",
+    hint: "I'll call you tomorrow",
+    options: ["позвоню", "позвонил", "звоню", "звонить"],
+    correct: 0,
+    explanation: "«Завтра» (tomorrow) = future tense. Позвонить (perfective) → я позвоню (1st person singular, future).",
+  },
+  {
+    id: "verb12", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「彼女は上手に料理する」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Юка вкусно ___.",
+    hint: "Yuka cooks deliciously",
+    options: ["готовлю", "готовишь", "готовит", "готовить"],
+    correct: 2,
+    explanation: "«Юка» is 3rd person singular (she). Готовить → она готовит.",
+  },
+  {
+    id: "verb13", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「あなたの声を聞きたい」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Я хочу ___ твой голос.",
+    hint: "I want to hear your voice",
+    options: ["услышать", "слышу", "слышишь", "слышит"],
+    correct: 0,
+    explanation: "After «хочу» (I want) we need the infinitive. «Услышать» (to hear, perfective) is the infinitive form.",
+  },
+  {
+    id: "per16", topic: "verbs", topicLabel: "Глаголы",
+    prompt: "「ユカがメッセージを送った」",
+    instruction: "Pick the correct verb form:",
+    sentence: "Юка ___ сообщение.",
+    hint: "Yuka sent a message",
+    options: ["отправил", "отправила", "отправили", "отправить"],
+    correct: 1,
+    explanation: "Past tense, and Юка is female → feminine past: отправила. Masculine would be отправил.",
+  },
+
+  // ———————— MORE GENDER ————————
+  {
+    id: "gen08", topic: "gender", topicLabel: "Род",
+    prompt: "「長い手紙」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Моисей написал ___ письмо.",
+    hint: "Moisey wrote a long letter",
+    options: ["длинный", "длинная", "длинное", "длинные"],
+    correct: 2,
+    explanation: "«Письмо» (letter) is neuter (средний род). The adjective must match → длинное.",
+  },
+  {
+    id: "gen09", topic: "gender", topicLabel: "Род",
+    prompt: "「いい男の子」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Моисей — ___ парень.",
+    hint: "Moisey is a good guy",
+    options: ["хороший", "хорошая", "хорошее", "хорошие"],
+    correct: 0,
+    explanation: "«Парень» (guy) is masculine (мужской род). The adjective must match → хороший.",
+  },
+  {
+    id: "gen10", topic: "gender", topicLabel: "Род",
+    prompt: "「新しいワンピース」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Юка носит ___ платье.",
+    hint: "Yuka is wearing a new dress",
+    options: ["новый", "новая", "новое", "новые"],
+    correct: 2,
+    explanation: "«Платье» (dress) is neuter (средний род). The adjective must match → новое.",
+  },
+  {
+    id: "gen11", topic: "gender", topicLabel: "Род",
+    prompt: "「優しい心」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "У Моисея ___ сердце.",
+    hint: "Moisey has a kind heart",
+    options: ["добрый", "добрая", "доброе", "добрые"],
+    correct: 2,
+    explanation: "«Сердце» (heart) is neuter (средний род). The adjective must match → доброе.",
+  },
+  {
+    id: "gen12", topic: "gender", topicLabel: "Род",
+    prompt: "「素敵な夜」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "Сегодня ___ ночь.",
+    hint: "Tonight is a wonderful night",
+    options: ["чудесный", "чудесная", "чудесное", "чудесные"],
+    correct: 1,
+    explanation: "«Ночь» (night) is feminine (женский род). The adjective must match → чудесная.",
+  },
+  {
+    id: "per17", topic: "gender", topicLabel: "Род",
+    prompt: "「ユカの髪は柔らかい」",
+    instruction: "Pick the correct adjective form:",
+    sentence: "У Юки ___ волосы.",
+    hint: "Yuka has soft hair",
+    options: ["мягкий", "мягкая", "мягкое", "мягкие"],
+    correct: 3,
+    explanation: "«Волосы» (hair) is plural. The adjective must be plural → мягкие.",
+  },
+
+  // ———————— MORE PHRASES ————————
+  {
+    id: "phr08", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「あなたが足りない」",
+    instruction: "Fill in the missing word:",
+    sentence: "Мне тебя не ___.",
+    hint: "I'm missing you / I don't have enough of you",
+    options: ["хватает", "хватаю", "хватай", "хватать"],
+    correct: 0,
+    explanation: "«Не хватает» (not enough / lacking) is an impersonal construction. The verb stays in 3rd person singular → хватает.",
+  },
+  {
+    id: "phr09", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「あなたが好き」",
+    instruction: "Fill in the missing word:",
+    sentence: "Ты мне очень ___.",
+    hint: "I really like you",
+    options: ["нравишься", "нравлюсь", "нравится", "нравятся"],
+    correct: 0,
+    explanation: "The person I like (ты) is the subject. «Ты» = 2nd person singular → нравишься. «Мне» is who feels the liking (дательный падеж).",
+  },
+  {
+    id: "phr10", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「心配しないで」",
+    instruction: "Fill in the missing word:",
+    sentence: "Не ___!",
+    hint: "Don't worry!",
+    options: ["волнуйся", "волнуюсь", "волнуется", "волноваться"],
+    correct: 0,
+    explanation: "«Не» + imperative (2nd person singular) = a command. Волноваться → не волнуйся! (Don't worry!)",
+  },
+  {
+    id: "phr11", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「また明日ね」",
+    instruction: "Fill in the missing word:",
+    sentence: "До ___!",
+    hint: "See you tomorrow!",
+    options: ["завтра", "завтрой", "завтре", "завтрого"],
+    correct: 0,
+    explanation: "«До завтра» is a fixed expression. «Завтра» (tomorrow) doesn't change form — it stays as завтра.",
+  },
+  {
+    id: "per18", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「ユカの足がきれい」",
+    instruction: "Fill in the missing word:",
+    sentence: "У Юки очень ___ ножки.",
+    hint: "Yuka has very elegant feet",
+    options: ["изящные", "изящный", "изящная", "изящное"],
+    correct: 0,
+    explanation: "«Ножки» (feet) is plural. The adjective must be plural → изящные.",
+  },
+  {
+    id: "per19", topic: "phrases", topicLabel: "Фразы",
+    prompt: "「太ももを食べたい！」",
+    instruction: "Fill in the missing word:",
+    sentence: "Хочу ___ твои бёдра!",
+    hint: "I want to eat your thighs!",
+    options: ["съесть", "ем", "ешь", "есть"],
+    correct: 0,
+    explanation: "After «хочу» (I want) we need the infinitive. «Съесть» (to eat, perfective) = specific action. «Есть» would also work but «съесть» implies eating completely 😄",
+  },
+];
+
+// Sweet messages shown between questions
+const SWEET_NOTES = [
+  "がんばって、Юка！ You're doing great 💕",
+  "I am proud of you! ✨",
+  "Юка молодец!🌸",
+  "Your Russian is getting better every day 💪",
+  "Imagine us speaking Russian together someday 💭",
+  "すごい！ Keep going! 🔥",
+  "One day we'll talk in Russian and Japanese all day long!",
+  "Моисей счастлив💗",
+  "You're making this look easy, Юка ✨",
+  "Closer to fluent, closer to Моисей 🌸",
+];
+
+const TOPIC_CONFIG = {
+  cases: { icon: "📝", label: "Падежи", sublabel: "Cases", color: "#E07A9B" },
+  verbs: { icon: "⚡", label: "Глаголы", sublabel: "Verbs", color: "#9C7FDB" },
+  gender: { icon: "🔤", label: "Род", sublabel: "Gender", color: "#5BA4CF" },
+  phrases: { icon: "💬", label: "Фразы", sublabel: "Phrases", color: "#E8A040" },
+};
+
+const TOPICS = Object.keys(TOPIC_CONFIG);
+
+// ============================================================
+// APP
+// ============================================================
+function AzYuka() {
+  const [screen, setScreen] = useState("home"); // home, quiz, results
+  const [currentTopic, setCurrentTopic] = useState(null);
+  const [questions, setQuestions] = useState([]);
+  const [qIndex, setQIndex] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [showExplanation, setShowExplanation] = useState(false);
+  const [score, setScore] = useState(0);
+  const [totalAnswered, setTotalAnswered] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [topicStats, setTopicStats] = useState({ cases: { correct: 0, total: 0 }, verbs: { correct: 0, total: 0 }, gender: { correct: 0, total: 0 }, phrases: { correct: 0, total: 0 } });
+  const [seenQuestions, setSeenQuestions] = useState({});
+
+  // Persist
+  useEffect(() => {
+    try {
+      const s = storage.get("azyuka") || {};
+      if (s.totalAnswered) setTotalAnswered(s.totalAnswered);
+      if (s.score) setScore(s.score);
+      if (s.bestStreak) setBestStreak(s.bestStreak);
+      if (s.topicStats) setTopicStats(s.topicStats);
+      if (s.seenQuestions) setSeenQuestions(s.seenQuestions);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    storage.set("azyuka", { totalAnswered, score, bestStreak, topicStats, seenQuestions });
+  }, [totalAnswered, score, bestStreak, topicStats, seenQuestions]);
+
+  const startQuiz = (topic) => {
+    const pool = topic === "mix"
+      ? [...QUESTIONS]
+      : QUESTIONS.filter(q => q.topic === topic);
+    
+    const seenKey = topic === "mix" ? "mix" : topic;
+    const seen = seenQuestions[seenKey] || [];
+    
+    // Split into unseen and already-seen
+    const unseen = pool.filter(q => !seen.includes(q.id));
+    const seenPool = pool.filter(q => seen.includes(q.id));
+    
+    let picked;
+    if (unseen.length >= 5) {
+      // Plenty of fresh questions — pick only from unseen
+      picked = unseen.sort(() => Math.random() - 0.5).slice(0, 5);
+    } else if (unseen.length > 0) {
+      // Some fresh, backfill rest from oldest seen
+      const backfill = seenPool.sort(() => Math.random() - 0.5).slice(0, 5 - unseen.length);
+      picked = [...unseen, ...backfill].sort(() => Math.random() - 0.5);
+    } else {
+      // All seen — full reset, fresh start
+      picked = pool.sort(() => Math.random() - 0.5).slice(0, 5);
+      setSeenQuestions(prev => ({ ...prev, [seenKey]: [] }));
+    }
+    
+    // Mark picked as seen
+    setSeenQuestions(prev => ({
+      ...prev,
+      [seenKey]: [...new Set([...(prev[seenKey] || []), ...picked.map(q => q.id)])],
+    }));
+    
+    setQuestions(picked);
+    setQIndex(0);
+    setSelected(null);
+    setShowExplanation(false);
+    setCurrentTopic(topic);
+    setStreak(0);
+    setScreen("quiz");
+  };
+
+  const handleSelect = (idx) => {
+    if (selected !== null) return;
+    setSelected(idx);
+    setShowExplanation(true);
+    const q = questions[qIndex];
+    const isCorrect = idx === q.correct;
+    setTotalAnswered(prev => prev + 1);
+
+    if (isCorrect) {
+      setScore(prev => prev + 1);
+      setStreak(prev => {
+        const ns = prev + 1;
+        if (ns > bestStreak) setBestStreak(ns);
+        return ns;
+      });
+    } else {
+      setStreak(0);
+    }
+
+    setTopicStats(prev => ({
+      ...prev,
+      [q.topic]: {
+        correct: prev[q.topic].correct + (isCorrect ? 1 : 0),
+        total: prev[q.topic].total + 1,
+      },
+    }));
+  };
+
+  const nextQuestion = () => {
+    if (qIndex + 1 >= questions.length) {
+      setScreen("results");
+      return;
+    }
+    setQIndex(prev => prev + 1);
+    setSelected(null);
+    setShowExplanation(false);
+  };
+
+  const roundCorrect = questions.reduce((acc, q, i) => {
+    // We need to track per-question results... let's use topicStats change
+    return acc; // We'll compute differently
+  }, 0);
+
+  const q = questions[qIndex];
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: "linear-gradient(180deg, #FFF5F7 0%, #FFE8EE 40%, #FFF0F5 100%)",
+      fontFamily: "'Quicksand', sans-serif", position: "relative", overflow: "hidden",
+    }}>
+      <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+      <style>{`
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+        @keyframes slideUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+        @keyframes floatSoft { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+        @keyframes popIn { 0%{opacity:0;transform:scale(0.8)} 50%{transform:scale(1.05)} 100%{opacity:1;transform:scale(1)} }
+        @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+        @keyframes sparkle { 0%,100%{opacity:0.3;transform:scale(1)} 50%{opacity:1;transform:scale(1.3)} }
+        * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+        button { font-family:'Quicksand',sans-serif; }
+      `}</style>
+
+      {/* Floating bg */}
+      <div style={{ position:"fixed",top:40,right:30,fontSize:28,opacity:0.1,animation:"floatSoft 4s ease-in-out infinite",pointerEvents:"none" }}>🌸</div>
+      <div style={{ position:"fixed",bottom:80,left:20,fontSize:24,opacity:0.08,animation:"floatSoft 5s ease-in-out infinite 1s",pointerEvents:"none" }}>✨</div>
+
+      {/* HEADER */}
+      <div style={{ padding:"20px 20px 0", textAlign:"center", animation:"slideUp 0.5s ease" }}>
+        <div style={{ fontSize:28, marginBottom:2 }}>📖</div>
+        <h1 style={{ fontSize:22, fontWeight:800, color:"#D4708F", letterSpacing:2, marginBottom:2 }}>АЗ-ЮКА</h1>
+        <p style={{ fontSize:12, color:"#E8A0B4", fontWeight:500 }}>Yuka's Russian, one love note at a time</p>
+      </div>
+
+
+      <div style={{ padding:"20px" }}>
+
+        {/* ——— HOME ——— */}
+        {screen === "home" && (
+          <div style={{ animation:"slideUp 0.4s ease" }}>
+            {/* Topic buttons */}
+            <p style={{ fontSize:13, color:"#C4607A", fontWeight:700, marginBottom:12, textAlign:"center" }}>
+              Choose a topic
+            </p>
+
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:14 }}>
+              {TOPICS.map(t => {
+                const tc = TOPIC_CONFIG[t];
+                return (
+                  <button key={t} onClick={() => startQuiz(t)} style={{
+                    background:"rgba(255,255,255,0.7)", backdropFilter:"blur(8px)",
+                    border:`1.5px solid ${tc.color}44`, borderRadius:18,
+                    padding:"18px 12px", cursor:"pointer",
+                    display:"flex", flexDirection:"column", alignItems:"center", gap:2,
+                    transition:"transform 0.15s, box-shadow 0.15s",
+                    boxShadow:`0 2px 12px ${tc.color}15`,
+                  }}>
+                    <span style={{ fontWeight:800, fontSize:16, color:tc.color }}>{tc.label}</span>
+                    <span style={{ fontSize:11, color:"#B0A0A8", fontWeight:500 }}>{tc.sublabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Mix button */}
+            <button onClick={() => startQuiz("mix")} style={{
+              width:"100%", padding:"16px", borderRadius:18,
+              background:"linear-gradient(135deg,#FFB8C9,#FF8FAB)",
+              border:"none", cursor:"pointer",
+              boxShadow:"0 4px 20px rgba(255,143,171,0.3)",
+              display:"flex", alignItems:"center", justifyContent:"center", gap:8,
+            }}>
+              <span style={{ fontWeight:800, fontSize:16, color:"#fff", textShadow:"0 1px 4px rgba(0,0,0,0.1)" }}>Mix it up!</span>
+              <span style={{ fontSize:12, color:"rgba(255,255,255,0.8)", fontWeight:500 }}>All topics</span>
+            </button>
+          </div>
+        )}
+
+        {/* ——— QUIZ ——— */}
+        {screen === "quiz" && q && (
+          <div style={{ animation:"slideUp 0.4s ease" }}>
+            {/* Progress bar */}
+            <div style={{ display:"flex", gap:6, marginBottom:20 }}>
+              {questions.map((_, i) => (
+                <div key={i} style={{
+                  flex:1, height:6, borderRadius:3,
+                  background: i < qIndex ? "linear-gradient(90deg,#FFB8C9,#FF8FAB)"
+                    : i === qIndex ? "#FFD5DE"
+                    : "rgba(220,200,210,0.3)",
+                  transition:"all 0.3s",
+                }} />
+              ))}
+            </div>
+
+            {/* Topic badge */}
+            <div style={{ marginBottom:16 }}>
+              <div style={{
+                display:"inline-flex", alignItems:"center", gap:5,
+                background:"rgba(255,255,255,0.7)", padding:"5px 12px", borderRadius:20,
+                border:`1px solid ${TOPIC_CONFIG[q.topic]?.color || "#F4A0B5"}33`,
+              }}>
+                <span style={{ fontSize:11, fontWeight:700, color:TOPIC_CONFIG[q.topic]?.color || "#F4A0B5" }}>
+                  {TOPIC_CONFIG[q.topic]?.label}
+                </span>
+              </div>
+            </div>
+
+            {/* Question card */}
+            <div style={{
+              background:"rgba(255,255,255,0.75)", backdropFilter:"blur(10px)",
+              borderRadius:22, padding:"24px 20px", marginBottom:20,
+              border:"1.5px solid #FFD5DE",
+              boxShadow:"0 4px 20px rgba(244,160,181,0.12)",
+            }}>
+              {/* Japanese hint */}
+              <div style={{
+                fontSize:13, color:"#B0A0A8", fontWeight:500, marginBottom:6, textAlign:"center",
+              }}>
+                {q.prompt}
+              </div>
+
+              {/* English meaning */}
+              <div style={{
+                fontSize:12, color:"#D4A0B0", fontWeight:600, marginBottom:16, textAlign:"center",
+                fontStyle:"italic",
+              }}>
+                {q.hint}
+              </div>
+
+              {/* Instruction */}
+              <div style={{
+                fontSize:12, color:"#C4607A", fontWeight:700, marginBottom:10, textAlign:"center",
+                letterSpacing:0.5,
+              }}>
+                {q.instruction}
+              </div>
+
+              {/* Sentence with blank */}
+              <div style={{
+                fontSize: q.sentence === "___" ? 16 : 20,
+                fontWeight:700, color:"#4A3040", textAlign:"center",
+                lineHeight:1.6, marginBottom:4,
+              }}>
+                {q.sentence.split("___").map((part, i, arr) => (
+                  <span key={i}>
+                    {part}
+                    {i < arr.length - 1 && (
+                      <span style={{
+                        display:"inline-block",
+                        minWidth:60, borderBottom:"3px dashed #FFB8C9",
+                        margin:"0 4px", paddingBottom:2,
+                        color: selected !== null ? (selected === q.correct ? "#6ABF69" : "#E07A7A") : "#FFB8C9",
+                        transition:"color 0.3s",
+                      }}>
+                        {selected !== null ? q.options[selected] : " "}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Options */}
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:20 }}>
+              {q.options.map((opt, i) => {
+                let bg = "rgba(255,255,255,0.7)";
+                let border = "1.5px solid #FFD5DE";
+                let color = "#4A3040";
+                let shadow = "0 2px 8px rgba(244,160,181,0.08)";
+
+                if (selected !== null) {
+                  if (i === q.correct) {
+                    bg = "linear-gradient(135deg,#C8F7C5,#A8E6A0)";
+                    border = "1.5px solid #6ABF69";
+                    color = "#2D6A2E";
+                    shadow = "0 2px 12px rgba(106,191,105,0.25)";
+                  } else if (i === selected && i !== q.correct) {
+                    bg = "linear-gradient(135deg,#FFD5D5,#FFC0C0)";
+                    border = "1.5px solid #E07A7A";
+                    color = "#8B3030";
+                    shadow = "0 2px 12px rgba(224,122,122,0.2)";
+                  } else {
+                    bg = "rgba(240,235,238,0.5)";
+                    border = "1.5px solid #E8E0E4";
+                    color = "#B0A0A8";
+                  }
+                }
+
+                return (
+                  <button key={i} onClick={() => handleSelect(i)} disabled={selected !== null} style={{
+                    background: bg, border, borderRadius:16,
+                    padding:"14px 12px", cursor: selected !== null ? "default" : "pointer",
+                    fontFamily:"'Quicksand',sans-serif", fontWeight:700, fontSize:16,
+                    color, boxShadow: shadow,
+                    transition:"all 0.2s",
+                    animation: selected !== null && i === selected && i !== q.correct ? "shake 0.4s ease" : 
+                               selected !== null && i === q.correct ? "popIn 0.3s ease" : "none",
+                  }}>
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Explanation */}
+            {showExplanation && (
+              <div style={{
+                animation:"slideUp 0.3s ease",
+                background: selected === q.correct
+                  ? "linear-gradient(135deg,#F0FFF0,#E8F8E8)"
+                  : "linear-gradient(135deg,#FFF5F0,#FFF0F0)",
+                border: selected === q.correct ? "1.5px solid #6ABF6944" : "1.5px solid #E07A7A44",
+                borderRadius:18, padding:"16px 18px", marginBottom:16,
+              }}>
+                <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:8 }}>
+                  <span style={{ fontSize:18 }}>{selected === q.correct ? "✅" : "💡"}</span>
+                  <span style={{ fontWeight:800, fontSize:14, color: selected === q.correct ? "#2D6A2E" : "#8B4513" }}>
+                    {selected === q.correct ? "Correct!" : "Not quite!"}
+                  </span>
+                </div>
+                <p style={{ fontSize:13, lineHeight:1.6, color:"#4A3040", fontWeight:500 }}>
+                  {q.explanation}
+                </p>
+              </div>
+            )}
+
+            {/* Next button */}
+            {selected !== null && (
+              <div style={{ textAlign:"center", animation:"fadeIn 0.3s ease 0.2s both" }}>
+                <button onClick={nextQuestion} style={{
+                  background:"linear-gradient(135deg,#FFB8C9,#FF8FAB)",
+                  border:"none", borderRadius:20, padding:"12px 32px",
+                  fontWeight:700, fontSize:15, color:"#fff", cursor:"pointer",
+                  boxShadow:"0 4px 16px rgba(255,143,171,0.3)",
+                }}>
+                  {qIndex + 1 >= questions.length ? "See results ✨" : "Next →"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ——— RESULTS ——— */}
+        {screen === "results" && (
+          <div style={{ animation:"slideUp 0.4s ease", textAlign:"center" }}>
+            <div style={{
+              background:"rgba(255,255,255,0.7)", backdropFilter:"blur(10px)",
+              borderRadius:24, padding:"32px 24px", marginBottom:20,
+              border:"1.5px solid #FFD5DE",
+              boxShadow:"0 8px 32px rgba(244,160,181,0.15)",
+            }}>
+              <div style={{ fontSize:48, marginBottom:12 }}>🌸</div>
+              <div style={{ fontSize:15, color:"#C4607A", fontWeight:700, marginBottom:16 }}>Round complete!</div>
+
+              {/* Sweet encouragement */}
+              <div style={{
+                background:"linear-gradient(135deg,#FFF5F7,#FFE8EE)",
+                borderRadius:16, padding:"16px",
+                border:"1px solid #FFD5DE44",
+              }}>
+                <div style={{ fontSize:14, lineHeight:1.7, color:"#4A3040", fontWeight:600 }}>
+                  {SWEET_NOTES[Math.floor(Math.random() * SWEET_NOTES.length)]}
+                </div>
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div style={{ display:"flex", gap:10, justifyContent:"center", flexWrap:"wrap" }}>
+              <button onClick={() => startQuiz(currentTopic)} style={{
+                background:"linear-gradient(135deg,#FFB8C9,#FF8FAB)",
+                border:"none", borderRadius:20, padding:"12px 24px",
+                fontWeight:700, fontSize:14, color:"#fff", cursor:"pointer",
+                boxShadow:"0 4px 16px rgba(255,143,171,0.3)",
+              }}>
+                Play again
+              </button>
+              <button onClick={() => setScreen("home")} style={{
+                background:"rgba(255,255,255,0.7)", border:"1.5px solid #FFD5DE",
+                borderRadius:20, padding:"12px 24px",
+                fontWeight:700, fontSize:14, color:"#C4607A", cursor:"pointer",
+              }}>
+                Home
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+    // Render
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(React.createElement(AzYuka));
+  </script>
+</body>
+</html>
